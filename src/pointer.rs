@@ -12,7 +12,10 @@ pub type EventSubscriptions = Arc<Mutex<Vec<(u64, u64)>>>;
 
 pub type AccessoryDatabase = Arc<Mutex<storage::accessory_database::AccessoryDatabase>>;
 
-pub type Accessory = Arc<Mutex<Box<dyn accessory::HapAccessory>>>;
+// EdgeLinkd patch: the accessory lock uses a `tokio` mutex so its guard is `Send` and
+/// accessories can be driven from spawned tasks (the futures-rs guard is `!Send`).
+/// See `3rd-party/hap-rs/PATCHES.md`.
+pub type Accessory = Arc<tokio::sync::Mutex<Box<dyn accessory::HapAccessory>>>;
 
 pub type Storage = Arc<Mutex<Box<dyn storage::Storage>>>;
 
