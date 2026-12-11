@@ -45,6 +45,15 @@ impl MdnsResponder {
         debug!("setting mDNS records: {:?}", &tr);
     }
 
+    /// Unregisters the service while the responder task is still alive.
+    ///
+    /// EdgeLinkd patch: see `3rd-party/hap-rs/PATCHES.md`. libmdns' `Service` drop sends a
+    /// goodbye packet through a channel owned by the responder task and panics when that task
+    /// is already gone, which is exactly what happens when a server is aborted mid-flight.
+    /// Dropping the service here first (while the task still runs) shuts the announcement
+    /// down cleanly.
+    pub fn stop(&mut self) { self.service = None; }
+
     /// Returns the mDNS task to throw on a scheduler.
     pub fn run_handle(&mut self) -> Box<dyn futures::Future<Output = ()> + Unpin + std::marker::Send> {
         match self.task.take() {
