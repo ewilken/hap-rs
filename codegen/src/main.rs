@@ -1,6 +1,6 @@
 use handlebars::{Context, Handlebars, Helper, Output, RenderContext, RenderError, Renderable};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::{
     collections::HashMap,
     fs::{self, File},
@@ -867,6 +867,10 @@ impl HapCharacteristic for {{pascal_case characteristic.DefaultDescription}}Char
     fn get_id(&self) -> u64 { HapCharacteristic::get_id(&self.0) }
 
     fn set_id(&mut self, id: u64) { HapCharacteristic::set_id(&mut self.0, id) }
+
+    fn set_on_change(&mut self, callback: crate::characteristic::ChangeCallback) {
+        self.0.set_on_change(callback)
+    }
 
     fn get_type(&self) -> HapType { HapCharacteristic::get_type(&self.0) }
 
