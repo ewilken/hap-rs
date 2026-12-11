@@ -67,6 +67,10 @@ impl HapCharacteristic for RemainingDurationCharacteristic {
 
     fn set_id(&mut self, id: u64) { HapCharacteristic::set_id(&mut self.0, id) }
 
+    fn set_on_change(&mut self, callback: crate::characteristic::ChangeCallback) {
+        self.0.set_on_change(callback)
+    }
+
     fn get_type(&self) -> HapType { HapCharacteristic::get_type(&self.0) }
 
     fn set_type(&mut self, hap_type: HapType) { HapCharacteristic::set_type(&mut self.0, hap_type) }

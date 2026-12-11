@@ -2,14 +2,14 @@ use async_trait::async_trait;
 use erased_serde::serialize_trait_object;
 use futures::future::BoxFuture;
 use serde::{
-    ser::{SerializeStruct, Serializer},
     Deserialize,
     Serialize,
+    ser::{SerializeStruct, Serializer},
 };
 use serde_json::json;
 use std::fmt;
 
-use crate::{event::Event, pointer, Error, HapType, Result};
+use crate::{Error, HapType, Result, event::Event, pointer};
 
 mod generated;
 
@@ -481,6 +481,12 @@ impl Default for Format {
     fn default() -> Format { Format::String }
 }
 
+/// EdgeLinkd patch: see `3rd-party/hap-rs/PATCHES.md`.
+///
+/// A type-erased callback invoked with `(old_value, new_value)` whenever a characteristic's value
+/// changes, regardless of the origin of the change (controller write or local `set_value`).
+pub type ChangeCallback = Box<dyn Fn(Option<serde_json::Value>, serde_json::Value) + Send + Sync>;
+
 /// [`HapCharacteristic`](HapCharacteristic) is implemented by every HAP characteristic.
 #[async_trait]
 pub trait HapCharacteristic: HapCharacteristicSetup + erased_serde::Serialize + Send + Sync {
@@ -488,6 +494,11 @@ pub trait HapCharacteristic: HapCharacteristicSetup + erased_serde::Serialize + 
     fn get_id(&self) -> u64;
     /// Sets the ID of the characteristic.
     fn set_id(&mut self, id: u64);
+    /// Sets a type-erased change callback on the characteristic.
+    ///
+    /// EdgeLinkd patch: see `3rd-party/hap-rs/PATCHES.md`. The default implementation is a no-op;
+    /// `Characteristic<T>` overrides it.
+    fn set_on_change(&mut self, _callback: ChangeCallback) {}
     /// Returns the [`HapType`](HapType) of the characteristic.
     fn get_type(&self) -> HapType;
     /// Sets the [`HapType`](HapType) of the characteristic.
@@ -657,6 +668,19 @@ where
     for<'de> T: Deserialize<'de>,
 {
     fn get_id(&self) -> u64 { Characteristic::get_id(self) }
+
+    fn set_on_change(&mut self, callback: ChangeCallback) {
+        // EdgeLinkd patch: adapt the typed `OnUpdateFn` callback to the type-erased one.
+        Characteristic::on_update(
+            self,
+            Some(move |_old: &T, new: &T| {
+                let old_value = serde_json::to_value(_old)?;
+                let new_value = serde_json::to_value(new)?;
+                callback(Some(old_value), new_value);
+                Ok(())
+            }),
+        );
+    }
 
     fn set_id(&mut self, id: u64) { Characteristic::set_id(self, id) }
 
