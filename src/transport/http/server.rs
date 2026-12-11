@@ -3,7 +3,7 @@ use futures::{
     future::{self, BoxFuture, Future, FutureExt, TryFutureExt},
     lock::Mutex,
 };
-use hyper::{server::conn::Http, service::Service, Body, Method, Request, Response, StatusCode};
+use hyper::{Body, Method, Request, Response, StatusCode, server::conn::Http, service::Service};
 use log::{debug, error, info};
 use std::{
     net::SocketAddr,
@@ -14,29 +14,29 @@ use std::{
 use tokio::net::TcpListener;
 
 use crate::{
+    Error,
+    Result,
     event::Event,
     pointer,
     transport::{
         http::{
+            EventObject,
             event_response,
             handler::{
+                HandlerExt,
+                JsonHandler,
+                TlvHandler,
                 accessories::Accessories,
                 characteristics::{GetCharacteristics, UpdateCharacteristics},
                 identify::Identify,
                 pair_setup::PairSetup,
                 pair_verify::PairVerify,
                 pairings::Pairings,
-                HandlerExt,
-                JsonHandler,
-                TlvHandler,
             },
             status_response,
-            EventObject,
         },
         tcp::{EncryptedStream, Session, StreamWrapper},
     },
-    Error,
-    Result,
 };
 
 struct Handlers {
@@ -154,6 +154,8 @@ pub struct Server {
     accessory_database: pointer::AccessoryDatabase,
     event_emitter: pointer::EventEmitter,
     mdns_responder: pointer::MdnsResponder,
+    /// EdgeLinkd patch: wakes the accept loop in [`Server::run_handle`] (see PATCHES.md).
+    shutdown: Arc<tokio::sync::Notify>,
 }
 
 impl Server {
@@ -170,8 +172,15 @@ impl Server {
             accessory_database,
             event_emitter,
             mdns_responder,
+            shutdown: Arc::new(tokio::sync::Notify::new()),
         }
     }
+
+    /// Asks the accept loop to stop; the future returned by [`Server::run_handle`] then completes.
+    ///
+    /// EdgeLinkd patch: see `3rd-party/hap-rs/PATCHES.md`. Idempotent and safe to call before
+    /// `run_handle` is polled for the first time.
+    pub fn stop(&self) { self.shutdown.notify_one(); }
 
     pub fn run_handle(&self) -> BoxFuture<Result<()>> {
         let config = self.config.clone();
@@ -179,6 +188,7 @@ impl Server {
         let accessory_database = self.accessory_database.clone();
         let event_emitter = self.event_emitter.clone();
         let mdns_responder = self.mdns_responder.clone();
+        let shutdown = self.shutdown.clone();
 
         async move {
             let config_lock = config.lock().await;
@@ -191,7 +201,12 @@ impl Server {
             mdns_responder.lock().await.update_records().await;
 
             loop {
-                let (stream, _socket_addr) = listener.accept().await?;
+                // EdgeLinkd patch: `accept` is cancel-safe, so a pending shutdown simply ends
+                // the loop and closes the listener.
+                let (stream, _socket_addr) = tokio::select! {
+                    _ = shutdown.notified() => break,
+                    accepted = listener.accept() => accepted?,
+                };
 
                 debug!("incoming TCP stream from {}", stream.peer_addr()?);
 

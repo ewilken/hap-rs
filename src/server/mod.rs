@@ -1,7 +1,7 @@
 use async_trait::async_trait;
-use futures::future::BoxFuture;
+use futures::future::{BoxFuture, FutureExt};
 
-use crate::{accessory::HapAccessory, pointer, Result};
+use crate::{Result, accessory::HapAccessory, pointer};
 pub use ip::IpServer;
 
 mod ip;
@@ -12,6 +12,11 @@ mod ip;
 pub trait Server {
     /// Returns a [`BoxFuture`](BoxFuture) run handle to the server that can be passed to an executor.
     fn run_handle(&self) -> BoxFuture<Result<()>>;
+    /// Stops the mDNS announcement while the server's background task is still running.
+    ///
+    /// EdgeLinkd patch: see `3rd-party/hap-rs/PATCHES.md`. The default implementation is a
+    /// no-op; call this before dropping the future returned by `run_handle`.
+    fn stop(&self) -> BoxFuture<'_, Result<()>> { async move { Ok(()) }.boxed() }
     /// Returns a pointer to the [`Config`](crate::Config) of the server.
     fn config_pointer(&self) -> pointer::Config;
     /// Returns a pointer to the [`Storage`](crate::storage::Storage) of the server.

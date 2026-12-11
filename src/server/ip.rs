@@ -7,15 +7,15 @@ use log::{error, info};
 use std::sync::Arc;
 
 use crate::{
+    BonjourStatusFlag,
+    Result,
     accessory::HapAccessory,
     config::Config,
     event::{Event, EventEmitter},
     pointer,
     server::Server,
-    storage::{accessory_database::AccessoryDatabase, Storage},
+    storage::{Storage, accessory_database::AccessoryDatabase},
     transport::{http::server::Server as HttpServer, mdns::MdnsResponder},
-    BonjourStatusFlag,
-    Result,
 };
 
 /// HAP Server via TCP/IP.
@@ -37,13 +37,13 @@ impl IpServer {
     /// use tokio;
     ///
     /// use hap::{
-    ///     accessory::{lightbulb::LightbulbAccessory, AccessoryCategory, AccessoryInformation},
-    ///     server::{IpServer, Server},
-    ///     storage::{FileStorage, Storage},
     ///     Config,
     ///     MacAddress,
     ///     Pin,
     ///     Result,
+    ///     accessory::{AccessoryCategory, AccessoryInformation, lightbulb::LightbulbAccessory},
+    ///     server::{IpServer, Server},
+    ///     storage::{FileStorage, Storage},
     /// };
     ///
     /// #[tokio::main]
@@ -222,9 +222,13 @@ impl Server for IpServer {
         let handle = async move {
             let mdns_handle = mdns_responder.lock().await.run_handle();
 
-            futures::try_join!(http_handle, mdns_handle.map(|_| Ok(())))?;
-
-            Ok(())
+            // EdgeLinkd patch: `try_join!` would wait forever on the mDNS task even after the
+            // HTTP accept loop is asked to stop. Whichever transport ends first finishes the
+            // server future; `stop()` ends the HTTP loop, which drops the mDNS task here.
+            match futures::future::select(http_handle, mdns_handle.map(|_| Ok(()))).await {
+                futures::future::Either::Left((result, _mdns)) => result,
+                futures::future::Either::Right((result, _http)) => result,
+            }
         }
         .boxed();
 
@@ -232,6 +236,22 @@ impl Server for IpServer {
     }
 
     fn config_pointer(&self) -> pointer::Config { self.config.clone() }
+
+    /// Stops both transports of the server.
+    ///
+    /// EdgeLinkd patch: see `3rd-party/hap-rs/PATCHES.md`. The HTTP accept loop is woken first
+    /// so the future returned by `run_handle` completes; the mDNS announcement is retracted
+    /// while the responder task is still alive (libmdns panics when its service is dropped
+    /// after the task is gone).
+    fn stop(&self) -> BoxFuture<'_, Result<()>> {
+        let mdns_responder = self.mdns_responder.clone();
+        self.http_server.stop();
+        async move {
+            mdns_responder.lock().await.stop();
+            Ok(())
+        }
+        .boxed()
+    }
 
     fn storage_pointer(&self) -> pointer::Storage { self.storage.clone() }
 
