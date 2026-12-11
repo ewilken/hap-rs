@@ -21,6 +21,9 @@ pub enum Error {
     ValueAboveMaxValue,
     #[error("The selected accessory is not present on the server.")]
     AccessoryNotFound,
+    // EdgeLinkd patch: see 3rd-party/hap-rs/PATCHES.md
+    #[error("The accessory does not support adding or removing services at runtime.")]
+    ServiceNotSupported,
     #[error("The provided accessory was already added to the server.")]
     DuplicateAccessory,
     #[error(

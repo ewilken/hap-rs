@@ -2,7 +2,10 @@ use erased_serde::serialize_trait_object;
 use futures::executor;
 
 use crate::{
+    HapType,
+    Result,
     characteristic::{
+        HapCharacteristic,
         accessory_flags::AccessoryFlagsCharacteristic,
         application_matching_identifier::ApplicationMatchingIdentifierCharacteristic,
         configured_name::ConfiguredNameCharacteristic,
@@ -11,12 +14,9 @@ use crate::{
         hardware_revision::HardwareRevisionCharacteristic,
         product_data::ProductDataCharacteristic,
         software_revision::SoftwareRevisionCharacteristic,
-        HapCharacteristic,
     },
     pointer,
-    service::{accessory_information::AccessoryInformationService, HapService},
-    HapType,
-    Result,
+    service::{HapService, accessory_information::AccessoryInformationService},
 };
 
 mod category;
@@ -39,6 +39,18 @@ pub trait HapAccessory: HapAccessorySetup + erased_serde::Serialize + Send + Syn
     fn get_services(&self) -> Vec<&dyn HapService>;
     /// Returns mutable references to all services of the accessory.
     fn get_mut_services(&mut self) -> Vec<&mut dyn HapService>;
+
+    /// Adds a service to the accessory at runtime and returns its assigned instance ID.
+    ///
+    /// EdgeLinkd patch: see `3rd-party/hap-rs/PATCHES.md`. The default implementation rejects the
+    /// operation; accessories with a dynamically extensible service list override this.
+    fn add_service(&mut self, _service: Box<dyn HapService>) -> Result<u64> { Err(crate::Error::ServiceNotSupported) }
+
+    /// Removes the service with the given instance ID from the accessory at runtime.
+    ///
+    /// EdgeLinkd patch: see `3rd-party/hap-rs/PATCHES.md`. The default implementation rejects the
+    /// operation; accessories with a dynamically extensible service list override this.
+    fn remove_service(&mut self, _iid: u64) -> Result<()> { Err(crate::Error::ServiceNotSupported) }
 }
 
 serialize_trait_object!(HapAccessory);
@@ -70,7 +82,7 @@ where
 /// # Examples
 ///
 /// ```
-/// use hap::accessory::{outlet::OutletAccessory, AccessoryInformation};
+/// use hap::accessory::{AccessoryInformation, outlet::OutletAccessory};
 ///
 /// let information = AccessoryInformation {
 ///     manufacturer: "Acme".into(),
