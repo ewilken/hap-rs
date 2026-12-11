@@ -1,18 +1,18 @@
 use ed25519_dalek::Keypair as Ed25519Keypair;
 //use eui48::MacAddress;
 use macaddr::MacAddr6 as MacAddress;
-use rand::{rngs::OsRng, Rng};
+use rand::{Rng, rngs::OsRng};
 use serde::{Deserialize, Serialize};
 use std::net::IpAddr;
 
-use crate::{accessory::AccessoryCategory, BonjourFeatureFlag, BonjourStatusFlag, Pin};
+use crate::{BonjourFeatureFlag, BonjourStatusFlag, Pin, accessory::AccessoryCategory};
 
 /// The `Config` struct is used to store configuration options for the HomeKit Accessory Server.
 ///
 /// # Examples
 ///
 /// ```
-/// use hap::{accessory::AccessoryCategory, Config, MacAddress, Pin};
+/// use hap::{Config, MacAddress, Pin, accessory::AccessoryCategory};
 ///
 /// let config = Config {
 ///     pin: Pin::new([1, 1, 1, 2, 2, 3, 3, 3]).unwrap(),
@@ -125,7 +125,7 @@ fn generate_ed25519_keypair() -> Ed25519Keypair {
 
 /// Returns the IP of the system's first non-loopback network interface or defaults to `127.0.0.1`.
 fn get_local_ip() -> IpAddr {
-    for iface in get_if_addrs::get_if_addrs().unwrap() {
+    for iface in if_addrs::get_if_addrs().unwrap() {
         if !iface.is_loopback() {
             return iface.ip();
         }
