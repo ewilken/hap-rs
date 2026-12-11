@@ -1,16 +1,15 @@
 use std::sync::Arc;
 
-use futures::lock::Mutex;
 use log::debug;
 use serde_json::json;
 
 use crate::{
+    Error,
+    Result,
     accessory::HapAccessory,
     characteristic::Perm,
     pointer,
     transport::http::{ReadResponseObject, Status, WriteObject, WriteResponseObject},
-    Error,
-    Result,
 };
 
 /// `AccessoryDatabase` is a wrapper type holding a list of accessories.
@@ -33,7 +32,7 @@ impl AccessoryDatabase {
         let mut accessory = accessory;
         accessory.set_event_emitter_on_characteristics(Some(self.event_emitter.clone()));
 
-        let accessory = Arc::new(Mutex::new(accessory));
+        let accessory = Arc::new(tokio::sync::Mutex::new(accessory));
         self.accessories.push(accessory.clone());
         // TODO: some error handling here?
 
